@@ -1,0 +1,19 @@
+# Component repositories — cloned independently via scripts/bootstrap.sh, never tracked here.
+/life-tracker-backend/
+/life-tracker-contracts/
+/life-tracker-web/
+/life-tracker-desktop/
+/life-tracker-mobile/
+/life-tracker-e2e/
+
+# Skill install artifacts — re-materialized from skills-lock.json (which IS tracked), like
+# node_modules. .claude/ also holds personal settings.local.json.
+.claude/
+.agents/
+
+# Editors
+.vscode/
+.idea/
+
+# OS
+.DS_Store
