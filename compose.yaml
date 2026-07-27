@@ -81,5 +81,28 @@ services:
       app:
         condition: service_healthy
 
+  # Demo data. Behind a profile, so it never runs as part of `up` — seeding is something you ask
+  # for once, not something that happens every time the stack starts.
+  #
+  #   docker compose --profile seed run --rm seed
+  #
+  # Exists so the seeder does not require Node on the host. If you have it, `node scripts/seed.mjs`
+  # from the workspace root is the same thing and prints the same summary.
+  seed:
+    profiles: [seed]
+    image: node:24-alpine # lts/krypton, matching .nvmrc
+    working_dir: /workspace
+    environment:
+      # On the compose network the API is `app`. The script defaults to localhost, which is
+      # correct from the host and wrong from inside a container.
+      API_BASE: http://app:8080/v1
+    volumes:
+      - ./scripts:/workspace/scripts:ro
+    command: ["node", "scripts/seed.mjs"]
+    # Deliberately NO depends_on. `compose run` reconciles a service's dependencies, and `app` is
+    # declared with `replicas: 0` — so depending on it makes seeding STOP the API it is about to
+    # call, then fail against the container it just removed. The script probes the API itself and
+    # says what to start if it cannot reach it, which is the better failure anyway.
+
 volumes:
   web-node-modules:

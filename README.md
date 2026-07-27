@@ -30,6 +30,49 @@ docker compose down            # stop everything, keep the database
 docker compose down -v         # stop everything and drop the database
 ```
 
+## Demo data
+
+An empty Book is a bad first impression, and clicking three years of history in by hand is worse.
+
+```sh
+node scripts/seed.mjs                          # needs Node 24 on the host
+docker compose --profile seed run --rm seed    # or the same thing in a container
+```
+
+Three demo users, each with roughly the same volume: **~1,190 transactions over 3 years**,
+14 accounts, 25 labels, and **5–10 transactions in every single calendar week**.
+
+| User | Home currency | Password |
+|---|---|---|
+| `ana@example.com`  | USD | `DemoPassw0rd!2026` |
+| `ben@example.com`  | EUR | `DemoPassw0rd!2026` |
+| `cleo@example.com` | GBP | `DemoPassw0rd!2026` |
+
+The history is **deterministic** — a fixed PRNG seed per persona, so the same command produces the
+same Books every time and a screenshot taken today still matches next month. Re-running against an
+already-seeded database skips those Books rather than doubling their history; there is no delete
+endpoint, so a duplicate would be permanent. `SEED_SUFFIX=2` makes a second, independent set.
+
+It covers the cases worth demonstrating: opening balances against Equity in **both** directions
+(money you walked in with, and a card and car loan you already owed), internal transfers, card
+payments, cross-currency movements with two real amounts, a receivable that is lent and repaid,
+and labels applied at every level of the tree so report roll-up has something to roll up.
+
+### Why it drives the API instead of inserting rows
+
+A Liquibase changeset full of `INSERT`s would be faster and wrong. The ledger's invariants —
+debits equal credits, a posting's currency matches its account, a label only lands on a boundary
+leg — live in the domain and application layers, not in database constraints. Seed data written
+underneath them can be unbalanced or mislabelled and nothing says so until a report disagrees with
+itself. Going over the wire means every row was accepted by the same code path a real transaction
+takes. It also keeps demo users out of production migrations.
+
+The generator additionally refuses to seed impossible history: it tracks a running balance per
+account and derives every payment from it, then asserts no asset or liability ends negative before
+posting anything. An overpaid credit card and an unspendable cash balance are both perfectly valid
+double entries — the API would accept them without complaint — so that check is the only thing
+standing between a generator bug and a demo that discredits the product.
+
 ### Why `--scale app=1`
 
 It is required, not decoration. The backend declares its `app` service with `deploy: replicas: 0`
