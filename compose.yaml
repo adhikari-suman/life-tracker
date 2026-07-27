@@ -1,0 +1,85 @@
+# The whole Life Tracker stack, from the workspace root:
+#
+#   docker compose up -d --build --scale app=1     everything — database, migrations, API, SPA
+#   open http://localhost:5173
+#
+#   docker compose logs -f web                     follow the dev server
+#   docker compose down                            stop it all, keep the database
+#   docker compose down -v                         stop it all and drop the database
+#
+# `--scale app=1` is not optional and not decoration. The backend declares its `app` service with
+# `deploy: replicas: 0`, so that `docker compose up` in that repo brings up the dependencies and
+# stops, leaving port 8080 free for a host `bootRun`. Overriding that from here is impossible:
+# Compose rejects a service in this file that shadows one arriving through `include`, with
+# "services.app conflicts with imported resource". Scaling on the command line is the supported
+# way to say "and start the API too" — and it is the same invocation the backend repo documents.
+#
+# This is the WORKSPACE stack: every component running together, for trying the product or
+# reproducing something end to end. It is NOT the loop you develop the backend in — for that,
+# run `docker compose up -d` inside life-tracker-backend/, which starts the dependencies only
+# and leaves port 8080 free for a host `./gradlew :infrastructure:bootRun`.
+#
+# The project name is pinned below, so this stack's database volume is `life-tracker_db-data`.
+# The backend repo's own stack uses `life-tracker-backend_db-data`. They are SEPARATE databases
+# on purpose — bringing the workspace up does not disturb whatever you were doing in the backend
+# repo, and neither one silently inherits the other's data.
+
+name: life-tracker
+
+include:
+  # The database, the RS256 keypair, the migrations and the API are defined ONCE, in the repo
+  # that owns them. Including that file rather than restating its services means the stack you
+  # run from here is the stack the backend repo itself is developed and tested against; there is
+  # no second copy to drift. Relative paths inside it — the build contexts, the ./.secrets and
+  # ./docker/postgres/init mounts — resolve against ITS directory, not this one.
+  - path: ./life-tracker-backend/compose.yaml
+
+services:
+  # The SPA, in dev mode with hot reload.
+  #
+  # Deliberately NOT a built image. life-tracker-web has no Dockerfile, and adding one would be a
+  # change to a repository this workspace does not own — the workspace repo holds shared config
+  # and nothing else. A stock node image over bind mounts keeps the whole stack definable from
+  # here, at the cost of a first-run npm install.
+  web:
+    image: node:24-alpine # lts/krypton, matching .nvmrc
+    working_dir: /workspace/life-tracker-web
+    environment:
+      # vite.config.ts proxies /v1 to this origin. On the compose network the API is `app`, not
+      # localhost. The proxy is REQUIRED rather than convenient: the backend has no CORS
+      # configuration at all, so a browser calling it cross-origin fails at preflight. Proxying
+      # keeps every call same-origin and needs nothing from the backend.
+      VITE_BACKEND_ORIGIN: http://app:8080
+    volumes:
+      - ./life-tracker-web:/workspace/life-tracker-web
+      # openapi-ts.config.ts reads `../life-tracker-contracts/openapi.yaml`, so the spec must sit
+      # beside the web repo INSIDE the container at the same relative path it occupies on the
+      # host. Read-only: codegen consumes the contract, it never writes it.
+      - ./life-tracker-contracts:/workspace/life-tracker-contracts:ro
+      # node_modules must NOT come through the bind mount. esbuild and rollup ship
+      # platform-specific binaries, and the macOS ones sitting in the host's node_modules cannot
+      # execute in a Linux container. This named volume shadows that directory with a Linux
+      # install. Drop it with `docker compose down -v` if a dependency change needs a clean one.
+      - web-node-modules:/workspace/life-tracker-web/node_modules
+    ports:
+      - "5173:5173"
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        # Install only when the volume is empty, otherwise every `up` pays a full reinstall.
+        if [ ! -x node_modules/.bin/vite ]; then
+          echo "==> installing web dependencies (first run for this volume)"
+          npm ci
+        fi
+        # --host binds 0.0.0.0. Vite's default is 127.0.0.1, which inside a container is
+        # unreachable from the host however the port is published.
+        exec npm run dev -- --host 0.0.0.0
+    depends_on:
+      # The SPA is useless without the API, and its first act after login is a call to it.
+      app:
+        condition: service_healthy
+
+volumes:
+  web-node-modules:

@@ -1,10 +1,7 @@
 # Component repositories — cloned independently via scripts/bootstrap.sh, never tracked here.
-/life-tracker-backend/
-/life-tracker-contracts/
-/life-tracker-web/
-/life-tracker-desktop/
-/life-tracker-mobile/
-/life-tracker-e2e/
+# A glob rather than a list, so a component that lands later is ignored the moment it is cloned
+# and there is no second place to remember to update.
+/life-tracker-*/
 
 # Skill install artifacts — re-materialized from skills-lock.json (which IS tracked), like
 # node_modules. .claude/ also holds personal settings.local.json.
