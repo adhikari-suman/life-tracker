@@ -14,13 +14,15 @@ set -euo pipefail
 
 REMOTE_BASE="${REMOTE_BASE:-https://github.com/adhikari-suman}"
 
+# Only repositories that actually exist. This list used to carry life-tracker-desktop,
+# life-tracker-mobile and life-tracker-e2e, none of which have ever been created — so a fresh
+# bootstrap ended in three clone failures and a non-zero exit, which is a worse first impression
+# than an honest three-repo workspace. Add a component here on the day its repo exists, not on
+# the day it is planned.
 REPOS=(
   life-tracker-backend
   life-tracker-contracts
   life-tracker-web
-  life-tracker-desktop
-  life-tracker-mobile
-  life-tracker-e2e
 )
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
